@@ -115,6 +115,7 @@ if [ ! -x "$HERE/.venv/bin/python3" ]; then
 fi
 say "installing pinned Python packages (setup/requirements.txt)"
 "$HERE/.venv/bin/python3" -m pip install --disable-pip-version-check -q -r "$HERE/setup/requirements.txt"
+bash "$HERE/setup/enable_uv.sh" "$HERE/.venv/bin/uv" || echo "    WARNING: could not enable plain 'uv'; use $HERE/.venv/bin/uv"
 
 # ----------------------------------------------------------------------------- 3. mtkclient
 if [ "$REBUILD" = 0 ] && "$HERE/.venv/bin/python3" "$HERE/mtkclient/build_mtkclient.py" --verify-only >/dev/null 2>&1; then

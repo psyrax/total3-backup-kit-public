@@ -44,7 +44,8 @@ erofs-utils (1.5) has no `dump.erofs --cat`; the kit falls back to `fsck.erofs -
 Python packages go into the repo's own venv (`.venv/`), pinned in `setup/requirements.txt` to the
 versions that ran every proven session: pyusb 1.3.1, pyserial 3.5, pycryptodomex 3.23.0,
 colorama 0.4.6. `uv` 0.13.14 is there too (`.venv/bin/uv`), for the front panel logo tool
-([FRONT_LOGO.md](FRONT_LOGO.md)). mtkclient's GUI, FUSE and emulation extras are not installed: the kit does not use them.
+([FRONT_LOGO.md](FRONT_LOGO.md)); if the machine has no `uv`, setup links it as `~/.local/bin/uv` and, when that
+folder is not on the PATH, adds it in `~/.zshrc` or `~/.bashrc` (then open a new terminal). mtkclient's GUI, FUSE and emulation extras are not installed: the kit does not use them.
 Never `pip install mtkclient` or use a distro mtkclient for this unit: the kit runs only its own build.
 
 ## 3. Get the kit and build it

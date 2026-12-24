@@ -208,6 +208,7 @@ Background (details in the `total3` repo, `docs/TIMELINE.md`): June 2026, the fi
 | Time | Step | Result |
 |---|---|---|
 | - | `./kit setup` installs the pinned `uv` into `.venv/`; `kit doctor` shows it (K46). | The real setup ran in a scratch clone on the Mac: `doctor OK`. The test suites were not run to the end (the user's choice); not tried on Linux. |
+| - | The user ran it on the lab box: `uv` installed in `.venv/` and runs, but the shell did not find it (`~/.local/bin` not on the PATH). `setup/enable_uv.sh` added (K47). | Checked with temporary home folders (zsh and bash). |
 
 ## Next
 
