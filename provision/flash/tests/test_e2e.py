@@ -498,6 +498,61 @@ class E2E(unittest.TestCase):
         rc, out = self.run_stage("flash", "--delta", "--dry-run")    # nothing changed: misc + wipes only
         self.assertIn("super: 0 of 12 slices changed", out)
 
+    def test_logo_stage(self):
+        """The 'logo' stage: only logo_a/logo_b, never on a locked unit, consistent with flash's records."""
+        self.prepare()
+        self.env["CLIP_LOGO_SIZE"] = "%dx%d" % (fixture.LOGO_W, fixture.LOGO_H)
+        for s_ in ("identify", "backup"):
+            self.run_stage(s_)
+        png, png2 = os.path.join(self.tmp, "logo.png"), os.path.join(self.tmp, "logo2.png")
+        open(png, "wb").write(fixture.png_rgba(4, 6, bytes((200, 10, 20, 255)) * 24))
+        open(png2, "wb").write(fixture.png_rgba(4, 6, bytes((1, 200, 3, 255)) * 24))
+        corner = lambda: fixture.logo_entry(self.part("logo_b"), 0)[:4]  # noqa: E731
+        centre = lambda: fixture.logo_entry(self.part("logo_b"), 0)[(9 * fixture.LOGO_W + 6) * 4:][:4]  # noqa: E731
+        new = ("logo", "--logo", png, "--logo-bg", "#102030")
+        before = self.emmc_sha()                                    # a locked unit: refused, nothing written
+        rc, out = self.run_stage(*new, ok=False)
+        self.assertIn("Nothing was written", out)
+        self.assertEqual(self.emmc_sha(), before)
+        self.run_stage("logo", ok=False)                            # --logo is required
+        self.run_stage("logo", "--logo", png, "--logo-bg", "blue-ish", ok=False)
+
+        self.run_stage("build", "--logo", png2)
+        self.run_stage("flash")
+        self.assertEqual(centre(), bytes((3, 200, 1, 255)))
+        before, n0 = self.emmc_sha(), len(self.state()["writes"])
+        others = {n: sha(self.part(n)) for n in self.stock if not n.startswith("logo_")}
+        rc, out = self.run_stage(*new, "--dry-run")
+        self.assertEqual(self.emmc_sha(), before)
+        self.assertTrue(os.path.exists(os.path.join(self.units, UID, "work", "logo", "logo_preview.png")))
+        rc, out = self.run_stage(*new)
+        self.assertIn("CLIP-CHECKPART OK part=seccfg", out)
+        self.assertIn("the last build contains another logo", out)
+        self.assertEqual(sorted(self.which(self.writes_since(n0))), [("logo_a", 0), ("logo_b", 0)])
+        self.assertEqual((corner(), centre()), (bytes((0x30, 0x20, 0x10, 255)), bytes((20, 10, 200, 255))))
+        self.assertEqual({n: sha(self.part(n)) for n in others}, others)
+        fb = json.load(open(os.path.join(self.units, UID, "flashed_build.json")))
+        self.assertFalse(fb["device_matches_build"])
+
+        n0 = len(self.state()["writes"])                            # again: nothing to do; a new background: written
+        self.assertIn("already on the unit", self.run_stage(*new)[1])
+        self.assertEqual(self.writes_since(n0), [])
+        self.run_stage("logo", "--logo", png, "--logo-bg", "#ffffff")
+        self.assertEqual(corner(), b"\xff" * 4)
+        self.run_stage(*new)                                        # and back to an earlier plan
+        self.assertEqual(corner(), bytes((0x30, 0x20, 0x10, 255)))
+        n0 = len(self.state()["writes"])
+        self.run_stage(*new, "--force")
+        self.assertEqual(sorted(self.which(self.writes_since(n0))), [("logo_a", 0), ("logo_b", 0)])
+
+        rc, out = self.run_stage("flash")                           # the same full flash again: its logo is written
+        self.assertIn("a later session rewrote part of this plan", out)
+        self.assertEqual(centre(), bytes((3, 200, 1, 255)))
+        self.run_stage("logo", "--logo", "stock")
+        for s_ in "ab":
+            self.assertEqual(sha(self.part("logo_" + s_)), self.stock["logo_" + s_])
+        self.assert_no_identifiers()
+
     def test_boot_logo_build_flash_delta_restore(self):
         self.prepare()
         for s_ in ("identify", "backup"):

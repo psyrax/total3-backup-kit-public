@@ -870,12 +870,21 @@ def _unsparse(si, out, c):
     os.replace(out + ".tmp", out)
 
 
-def _brom_write_session(ctx, unit, name, ops, entry=None, seccfg=True, final=True, checks=()):
+def _brom_write_session(ctx, unit, name, ops, entry=None, seccfg=True, final=True, checks=(),
+                        writable=mtkscript.FLASH_WRITABLE):
     """Run (and resume) one write session: expectunit, [seccfgclean], pending wslices, [final line]."""
     c = ctx.console
     sess = makedirs_private(unit.p("sessions", name))
     st = planmod.OpState(os.path.join(sess, "state.json"), ops)
     journal = os.path.join(sess, "journal.jsonl")
+    if not st.fresh:
+        # The same plan as last time, but another stage may have rewritten a range since (flash, logo, flash):
+        # what this state calls verified is then no longer on the unit. Start the plan over.
+        model = deltamod.device_model(unit)
+        if any(st.status(o["tag"]) == "ok" and not deltamod.same(model, o) for o in ops):
+            c.info("[%s] a later session rewrote part of this plan: starting it over" % name)
+            os.remove(st.path)
+            st = planmod.OpState(st.path, ops)
     if st.fresh and os.path.exists(journal):
         # A new plan must not be resumed from an older plan's journal lines (a slice hash written by an
         # older build may since have been overwritten). The old journal stays for the device model.
@@ -887,7 +896,7 @@ def _brom_write_session(ctx, unit, name, ops, entry=None, seccfg=True, final=Tru
     if st.st.get("seccfg_ok"):
         flags["seccfg_ok"] = True
     r = runner_for(ctx, unit, name, expect_unit=unit.id, entry=entry, preloader=preloader_for(ctx, unit),
-                   validate_kw={"writable": mtkscript.FLASH_WRITABLE})
+                   validate_kw={"writable": writable})
     last = {"n": 0}
 
     def make_lines(n):
@@ -910,6 +919,9 @@ def _brom_write_session(ctx, unit, name, ops, entry=None, seccfg=True, final=Tru
     def on_result(res):
         n = last["n"]
         bad = [l for l in res.clip if l.startswith("CLIP-CHECKPART MISMATCH")]
+        if bad and "part=seccfg " in bad[0]:
+            return ("abort:%s: seccfg is not this unit's clean unlocked state (3,0), so the unit is locked or was "
+                    "changed. Nothing was written. Only a unit unlocked by 'flash' can show a custom logo." % bad[0])
         if bad:
             return ("abort:%s: the unit's boot chain differs from what the image factory verified against. "
                     "Nothing was written." % bad[0])
@@ -1118,6 +1130,98 @@ def stage_flash(ctx, unit=None):
     c.info("flashed_build.json: device_matches_build=%s (super %s)" % (
         rec["device_matches_build"], (rec["build"] or {}).get("images", {}).get("super", "-")[:16]))
     unit.stage_done("flash", slot=ctx.slot, super_mode=ctx.super_mode, bytes=tot, mode="delta" if delta else "full")
+    after_final_reboot(ctx, unit)
+    return unit
+
+
+# ========================================================================================== logo
+def _unlocked_seccfg_sha(unit):
+    """sha256 of the seccfg sector (0x200 bytes) this unit has when cleanly unlocked, from identify's
+    read-only 'seccfgclean check': the sector an unlock would write, or the current one if it was (3,0)."""
+    chk = read_json(unit.p("identify", "seccfg_check.json"), {}) or {}
+    if chk.get("status") == "CHECKED" and chk.get("action") == "write" and chk.get("new_sector_sha256"):
+        return chk["new_sector_sha256"]
+    if chk.get("status") == "CHECKED" and chk.get("action") == "noop":
+        with open(unit.p("identify", "seccfg_head.bin"), "rb") as f:
+            return hashlib.sha256(f.read(0x200)).hexdigest()
+    raise StageError("identify did not record this unit's unlocked seccfg: re-run 'identify' first")
+
+
+def stage_logo(ctx, unit=None):
+    """Only the LK power-on logo: repack the unit's own logo_a/logo_b from its backup and write those two.
+    No image build, no wipe, no seccfg write: the session aborts before any write unless seccfg is (3,0)."""
+    c = ctx.console
+    unit = unit or resolve(ctx.unit)
+    if not ctx.logo:
+        raise StageError("logo needs --logo PNG|stock (and optionally --logo-bg '#RRGGBB')")
+    if ctx.logo != "stock":
+        ctx.logo = os.path.abspath(os.path.expanduser(ctx.logo))
+        if not os.path.isfile(ctx.logo):
+            raise StageError("--logo %s: no such file" % ctx.logo)
+    elif ctx.logo_bg != "auto":
+        raise StageError("--logo-bg needs --logo PNG")
+    if not unit.is_done("backup"):
+        raise StageError("no complete backup for %s: the logo is made from it (run 'backup')" % unit.id)
+    ensure_slot(ctx, unit)
+    g = gptmod.load_gpt(unit.p("identify", "gpt.bin"))
+    checks = [{"part": "seccfg", "bytes": 0x200, "sha256": _unlocked_seccfg_sha(unit)}]
+    work = makedirs_private(unit.p("work", "logo"))
+    preview = os.path.join(work, "logo_preview.png")
+    if os.path.exists(preview):
+        os.remove(preview)
+    c.step("logo: %s -> the unit's own logo_a/logo_b" % (
+        "stock" if ctx.logo == "stock" else "%s (background %s)" % (ctx.logo, ctx.logo_bg)))
+    ops, shas = [], {}
+    for s in (ctx.slot, "a" if ctx.slot == "b" else "b"):
+        n = "logo_" + s
+        if all(_all_zero(unit.p("backup", "%s_%s.bin" % (v, s))) for v in ("vbmeta", "vbmeta_system", "vbmeta_vendor")):
+            c.info("  %s: not written (slot _%s was never used)" % (n, s))
+            continue
+        stock, img = unit.p("backup", n + ".bin"), os.path.join(work, n + ".img")
+        cmd = [sys.executable, "-I", os.path.join(PROV_ROOT, "factory", "lib", "factory.py"), "logo", stock, img,
+               "--size", os.environ.get("CLIP_LOGO_SIZE", "720x1600")]
+        cmd += ["--stock"] if ctx.logo == "stock" else ["--png", ctx.logo, "--bg", ctx.logo_bg]
+        if s == ctx.slot:
+            cmd += ["--preview", preview]
+        p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if p.returncode != 0:
+            raise StageError("%s: %s" % (n, p.stdout.decode(errors="replace").strip()[-600:]))
+        lc = images.logo_check(img, stock, g.get(n).size)
+        if not lc["ok"]:
+            raise StageError("%s: %s" % (n, lc["why"]))
+        shas[n] = lc["sha256"]
+        c.info("  %s: %s, sha256 %s" % (n, "stock (the unit's own)" if lc["stock"] else "custom (entries %s replaced)"
+                                        % ",".join(map(str, lc["changed"])), lc["sha256"][:16]))
+        ops += planmod.plan_image(n, g.get(n).size, img, ctx.slice_mib * MiB, n)[0]
+    c.info("  preview: %s" % preview)
+    if not ctx.force:
+        ops, skipped = deltamod.filter_ops(ops, deltamod.device_model(unit))
+        if not ops:
+            c.info("logo: already on the unit (proven by its session journals); nothing to write. --force writes it anyway.")
+            return unit
+    c.info("  order: check seccfg is unlocked (read-only, aborts before any write) -> %s -> %s" % (
+        " -> ".join(dict.fromkeys(o["part"] for o in ops)), end_line(ctx)))
+    batmod.gate(ctx, adb_device(ctx, any_entry=True), "logo")
+    if not ctx.dry_run and not confirm(c, "write %s on unit %s? (nothing else is touched; /data is kept)" % (
+            ", ".join(dict.fromkeys(o["part"] for o in ops)), unit.id), ctx.yes):
+        raise StageError("not confirmed")
+    if ctx.force:                       # --force: do not resume an earlier, finished run of the same plan
+        for f in (unit.p("sessions", "logo", "state.json"),):
+            if os.path.exists(f) and not ctx.dry_run:
+                os.remove(f)
+    v = _brom_write_session(ctx, unit, "logo", ops, seccfg=False, checks=checks, writable=set(LOGOS))
+    if v == "dry-run":
+        return unit
+    deltamod.note_logo(unit, shas)
+    unit.stage_done("logo", logo=os.path.basename(ctx.logo), background=ctx.logo_bg, sha256=shas)
+    try:
+        built = {n: e[1] for n, e in load_artifacts(ctx, unit)["images"].items() if n in LOGOS}
+    except StageError:                  # no build on this machine, or for another slot: nothing to warn about
+        built = {}
+    if any(built.get(n) not in (None, h) for n, h in shas.items()):
+        c.warn("the last build contains another logo: the next 'flash' of it writes that one back. Rebuild with "
+               "this --logo (or without --logo) before the next flash.")
+    ctx.no_wipe = True                  # nothing was wiped: no first-boot formatting to announce
     after_final_reboot(ctx, unit)
     return unit
 

@@ -3,7 +3,7 @@
 # from factory-stock LOCKED firmware to the AOSP 15 GSI with all POS hardware.
 #
 #   ./provision.sh all --yes              # deps -> identify -> backup -> build -> flash -> verify
-#   ./provision.sh <stage> [options]      # deps | identify | backup | build | flash | verify | restore
+#   ./provision.sh <stage> [options]      # deps | identify | backup | build | flash | verify | logo | restore
 #   ./provision.sh flash --dry-run        # print every mtk script and command, execute nothing
 #   ./provision.sh --help
 #

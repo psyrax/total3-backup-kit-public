@@ -12,8 +12,8 @@ from .common import (KNOWN_PRELOADER, MTK_PKG_ROOT, MTKP, UNITS_ROOT, Console, R
                      makedirs_private, read_json, ts_compact)
 from .unit import resolve
 
-STAGES = ["deps", "identify", "backup", "build", "flash", "verify", "restore", "all"]
-DEVICE_STAGES = {"identify", "backup", "flash", "restore", "all"}
+STAGES = ["deps", "identify", "backup", "build", "flash", "verify", "logo", "restore", "all"]
+DEVICE_STAGES = {"identify", "backup", "flash", "logo", "restore", "all"}
 
 HELP = """Clip Total 3 (Kozen K1352 / MT6768) provisioning: factory-stock LOCKED unit -> AOSP 15 GSI.
 
@@ -29,6 +29,8 @@ stages (each runnable alone, each resumable; 'all' runs them in order):
             wipe metadata/userdata heads -> power off (then: press POWER)   (--super-mode fastbootd = fallback)
             --delta / --delta-from PATH: partial reflash (only changed slices + misc), --no-wipe keeps /data
   verify    lab: adb checks; clean: manual checklist
+  logo      only the LK power-on logo, no image build and no wipe: --logo PNG|stock [--logo-bg '#RRGGBB'].
+            Writes logo_a/logo_b, made from the unit's own backup; the unit must already be unlocked
   restore   stock restore from the backup (seccfg last; --keep-unlocked to stay unlocked)
 """
 
@@ -112,11 +114,11 @@ def build_parser():
                     help="build: REQUIRED, the unit's carrier.json from './kit carrier' (its APN goes into the image; "
                          "there is no default carrier)")
     ap.add_argument("--logo", metavar="PNG|stock",
-                    help="build: replace the LK power-on logo (logo_a/logo_b, written by the next flash) with this "
+                    help="build, logo: replace the LK power-on logo (logo_a/logo_b; build: written by the next flash) with this "
                          "PNG (at most 720x1600; smaller is centred, no scaling); 'stock' writes the unit's own "
                          "stock logos back. Omitted: the logo partitions are not touched")
     ap.add_argument("--logo-bg", default="auto", metavar="#RRGGBB",
-                    help="build --logo: background around/under the PNG (default auto: the PNG's top-left pixel "
+                    help="with --logo: background around/under the PNG (default auto: the PNG's top-left pixel "
                          "if it is opaque, else black)")
     ap.add_argument("--microg", action="store_true",
                     help="build: add microG and Aurora Store to the image (docs/MICROG.md; default: not installed)")
@@ -155,7 +157,7 @@ def build_parser():
     ap.add_argument("--full", action="store_true", help="restore: every backed-up partition, not only the boot chain")
     ap.add_argument("--with-calibration", action="store_true", help="restore --full: include nvram/nvdata/...")
     ap.add_argument("--verify-reads", action="store_true", help="backup: read every partition twice")
-    ap.add_argument("--force", action="store_true", help="backup: redo even if complete")
+    ap.add_argument("--force", action="store_true", help="backup: redo even if complete; logo: write even if already on the unit")
     return ap
 
 
@@ -182,7 +184,7 @@ def main(argv=None):
                        pid=os.getpid())
     fn = {"deps": stages.stage_deps, "identify": stages.stage_identify, "backup": stages.stage_backup,
           "build": stages.stage_build, "flash": stages.stage_flash, "verify": stages.stage_verify,
-          "restore": stages.stage_restore, "all": stages.stage_all}[ctx.stage]
+          "logo": stages.stage_logo, "restore": stages.stage_restore, "all": stages.stage_all}[ctx.stage]
     try:
         if ctx.stage in DEVICE_STAGES and not ctx.dry_run:
             with RunnerLock():

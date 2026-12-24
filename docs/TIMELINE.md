@@ -210,6 +210,12 @@ Background (details in the `total3` repo, `docs/TIMELINE.md`): June 2026, the fi
 | - | `./kit setup` installs the pinned `uv` into `.venv/`; `kit doctor` shows it (K46). | The real setup ran in a scratch clone on the Mac: `doctor OK`. The test suites were not run to the end (the user's choice); not tried on Linux. |
 | - | The user ran it on the lab box: `uv` installed in `.venv/` and runs, but the shell did not find it (`~/.local/bin` not on the PATH). `setup/enable_uv.sh` added (K47). | Checked with temporary home folders (zsh and bash). |
 
+## 2026-12-24: the `logo` stage
+
+| Time | Step | Result |
+|---|---|---|
+| - | `provision.sh logo --logo PNG\|stock [--logo-bg C]` added (K48): only `logo_a`/`logo_b`, no image build. Checked that `identify` data gives the unlocked seccfg hash for the three units on the lab box (read-only). | All flasher tests pass on the simulated device (35 unit, 26 end to end). The first unit's real `logo_a`/`logo_b` repack and pass the check offline. **Not run on a unit yet.** |
+
 ## Next
 
 - Install the "DANIELA" front logo on a lab unit (needs the user's confirmation), reboot, look at the panel; then update `docs/FRONT_LOGO.md`.

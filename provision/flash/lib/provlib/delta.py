@@ -133,3 +133,19 @@ def write_flashed_build(unit, mode, arts, full_ops, slot, session=None, extra=No
            "parts": {p: {hex(o): [v[0], v[1]] for o, v in sorted(m.items())} for p, m in model.items()}}
     write_json_atomic(path, rec)
     return rec, bad
+
+
+def note_logo(unit, shas):
+    """After the 'logo' stage: refresh flashed_build.json, if there is one. SHAS: {logo_x: image sha256}."""
+    path = unit.p("flashed_build.json")
+    rec = read_json(path, None)
+    if not rec:
+        return
+    imgs = (rec.get("build") or {}).get("images", {})
+    if any(imgs.get(n) not in (None, h) for n, h in shas.items()):
+        rec.update(device_matches_build=False, build=None)       # last_attempted_build keeps its identity
+    rec["parts"] = {p: {hex(o): [v[0], v[1]] for o, v in sorted(m.items())} for p, m in device_model(unit).items()}
+    rec["history"] = (rec.get("history", []) + [{"time": now_iso(), "mode": "logo", "session": "logo",
+                                                 "images": shas}])[-50:]
+    rec["updated"] = now_iso()
+    write_json_atomic(path, rec)

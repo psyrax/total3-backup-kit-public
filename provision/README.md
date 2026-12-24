@@ -63,6 +63,7 @@ Lines starting with `>>> HUMAN:` are for the person at the bench (they are also 
 | 3 | `build` | no | `factory/build_artifacts.sh` -> `~/clip_units/<unit>/artifacts/` (contract: `flash/FACTORY_INTERFACE.md`) | factory-dependent |
 | 4 | `flash` | BROM | clean seccfg unlock (3,0) -> 6x vbmeta -> super (only LP-live ranges, 32 MiB slices, each read back and SHA-256-compared in-session, LP metadata slice last) -> [logo_b, logo_a, only with build --logo] -> misc (chosen slot) -> init_boot (stock) -> zero first 8 MiB of metadata and userdata -> DA reboot | ~12 min (3.5 GiB live super) + replug |
 | 5 | `verify` | adb | lab: boot_completed, Enforcing, slot, lights/health HALs, /dev/ttyS1, xc-posild + posrelay, mobile data, SELinux denial summary; clean: manual checklist | 1-3 min |
+| - | `logo` | BROM | only the power-on logo: `logo_a`/`logo_b` from the unit's backup with `--logo PNG\|stock`, `--logo-bg`; needs an unlocked unit | ~1-2 min + replug |
 | - | `restore` | BROM | stock restore from the backup: boot chain + logo_a/logo_b + super + misc (compare-before-write), wipe metadata/userdata heads, seccfg **last** (relocks; `--keep-unlocked` skips it) | ~35 min |
 
 ## Partial reflash (delta)
@@ -105,6 +106,18 @@ logo against the unit's backup (only the boot-logo entries may differ) before an
 build **without** `--logo` has no logo artifacts and the flash leaves the logo partitions alone. The
 images keep the OEM signature blocks, which no longer match: LK skips the check only while seccfg is
 unlocked, so `restore` puts the stock logos back before it relocks.
+
+**Only the logo, without an image build** (stage `logo`):
+```sh
+./provision.sh logo --unit <id> --logo ~/my_logo.png --logo-bg '#102030' --dry-run   # makes the preview, writes nothing
+./provision.sh logo --unit <id> --logo ~/my_logo.png --logo-bg '#102030'
+./provision.sh logo --unit <id> --logo stock
+```
+It makes the same two images from the unit's backup, applies the same check, and writes `logo_a` and `logo_b` in one
+BROM session (battery and POWER as for `flash`). Nothing else is written: not `misc`, not `seccfg`, no wipe. The
+session first compares seccfg with this unit's unlocked state (known from `identify`) and stops before any write if
+the unit is locked. Preview: `~/clip_units/<id>/work/logo/logo_preview.png`. A later `flash` of a build made with
+another `--logo` writes that build's logo back; the stage warns about it.
 
 ## microG and Aurora Store (optional)
 
