@@ -4,10 +4,12 @@
 
 The text on the customer-facing panel at power-on is a picture inside the panel driver (`lcm-spi.ko`). When the
 driver loads, it first looks for a replacement in the `logo_ext` partition. On stock units that is empty.
-`provision/front_logo/front_logo.py` makes the replacement and installs it. It needs `uv` (which fetches Pillow).
+`provision/front_logo/front_logo.py` makes the replacement and installs it. It runs with the
+`uv` that `./kit setup` puts in `.venv/` (an older checkout: re-run `./kit setup`); the first run downloads Pillow.
+Run it from the repo folder.
 
 ```sh
-T="uv run --script provision/front_logo/front_logo.py"      # in zsh, run it as: ${=T} make ...
+T=".venv/bin/uv run --script provision/front_logo/front_logo.py"      # in zsh, run it as: ${=T} make ...
 $T make ~/front.bin --text "DANIELA"                        # also writes ~/front.png: look at it
 $T make ~/front.bin --text "HELLO\nWORLD" --fg '#ffcc00' --bg '#001b3a' --size 60 --font My.ttf
 $T make ~/front.bin --image my_logo.png                     # scaled to fit 378x172
@@ -35,4 +37,4 @@ At byte 12582912 (the middle) of `logo_ext`, 24 MiB:
 
 The first half of the partition belongs to LK (its own replacement for the main screen's logo) and is left alone.
 
-Tests: `uv run --script provision/front_logo/test_front_logo.py`.
+Tests: `.venv/bin/uv run --script provision/front_logo/test_front_logo.py`.

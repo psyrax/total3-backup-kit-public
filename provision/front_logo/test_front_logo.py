@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["pillow==12.0.0"]
 # ///
-"""Offline tests, no device: uv run --script provision/front_logo/test_front_logo.py"""
+"""Offline tests, no device: .venv/bin/uv run --script provision/front_logo/test_front_logo.py"""
 import os
 import struct
 import subprocess

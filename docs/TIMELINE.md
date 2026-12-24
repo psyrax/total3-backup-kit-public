@@ -203,6 +203,12 @@ Background (details in the `total3` repo, `docs/TIMELINE.md`): June 2026, the fi
 | ~late | Found where the default text comes from (offline; the research repo's `lcm-spi.ko`, and a read-only look at the lab box). | It is a 130032-byte picture inside the driver (`subscreen_logo`). `get_subscreen_logo_data` replaces it with a record in the second half of `logo_ext`; the OEM's `fill_logo_ext` writes the same format. `logo_ext` is all zeros in the three unit backups on the box and in the June dump. |
 | ~late | `provision/front_logo/` written (K45), with offline tests against a fake adb; a "DANIELA" record and preview made. | **Not run on a unit yet.** |
 
+## 2026-12-24: uv in setup
+
+| Time | Step | Result |
+|---|---|---|
+| - | `./kit setup` installs the pinned `uv` into `.venv/`; `kit doctor` shows it (K46). | The real setup ran in a scratch clone on the Mac: `doctor OK`. The test suites were not run to the end (the user's choice); not tried on Linux. |
+
 ## Next
 
 - Install the "DANIELA" front logo on a lab unit (needs the user's confirmation), reboot, look at the panel; then update `docs/FRONT_LOGO.md`.

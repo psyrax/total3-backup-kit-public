@@ -287,6 +287,9 @@ def stage_doctor(ctx):
                          ("lz4", None, "the offline tests (fake init_boot) and lz4 ramdisk checks"),
                          ("git", None, "recording the kit commit in KIT_INFO")):
         chk("tool %s" % t, _which(t) or (False if must else None), shutil.which(t) or ("missing (%s)" % why))
+    uv = os.path.join(KIT_ROOT, ".venv", "bin", "uv")
+    chk("uv (in .venv)", os.access(uv, os.X_OK) or None,
+        uv if os.access(uv, os.X_OK) else "missing (the front panel logo tool, docs/FRONT_LOGO.md): re-run ./kit setup")
     pl = preloader_for(ctx)
     chk("reference preloader (optional)", bool(pl) or None,
         pl or "none: identify will dump the unit's own preloader from SRAM (one extra plug-in)")

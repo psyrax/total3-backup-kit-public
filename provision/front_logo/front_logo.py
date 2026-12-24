@@ -47,7 +47,7 @@ def pillow():
         import PIL.ImageFont
         return PIL
     except ImportError:
-        raise Error("this step needs Pillow: run it with 'uv run --script %s ...'" % sys.argv[0])
+        raise Error("this step needs Pillow: run it with '.venv/bin/uv run --script %s ...'" % sys.argv[0])
 
 
 def draw_text(text, fg, bg, size, font_path):
