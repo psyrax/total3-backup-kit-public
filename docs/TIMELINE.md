@@ -196,7 +196,16 @@ Background (details in the `total3` repo, `docs/TIMELINE.md`): June 2026, the fi
      the carrier name is `AT&T IoT`. Fixed when this was merged (K42, 2026-12-22).
 - Not run: macOS with `podman machine`; Apple `container`.
 
+## 2026-12-23: the front panel's "TOTAL 3" text
+
+| Time | Step | Result |
+|---|---|---|
+| ~late | Found where the default text comes from (offline; the research repo's `lcm-spi.ko`, and a read-only look at the lab box). | It is a 130032-byte picture inside the driver (`subscreen_logo`). `get_subscreen_logo_data` replaces it with a record in the second half of `logo_ext`; the OEM's `fill_logo_ext` writes the same format. `logo_ext` is all zeros in the three unit backups on the box and in the June dump. |
+| ~late | `provision/front_logo/` written (K45), with offline tests against a fake adb; a "DANIELA" record and preview made. | **Not run on a unit yet.** |
+
 ## Next
+
+- Install the "DANIELA" front logo on a lab unit (needs the user's confirmation), reboot, look at the panel; then update `docs/FRONT_LOGO.md`.
 
 - Unit `e47c…`: find the cause of the USB drops, then resume the same flash (7/96 done).
 - **microG:** build the full image with `--microg` where this unit's backup and `carrier.json` are, then a full flash with wipe (needs the user's confirmation); then the checks in `docs/MICROG.md`.
