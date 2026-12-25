@@ -141,3 +141,11 @@ There is no default carrier (K37): every build is given the unit's `carrier.json
   Play services. `adb logcat -d | grep GooglePlayServices` shows `error 9`. Build with `--microg`.
 - **The unit does not finish booting after a `--microg` flash:** the first boot can take longer. If it keeps
   restarting, save `adb logcat -b crash -d` if adb answers, then build without `--microg` and flash again.
+
+## 15. Settings closes a screen by itself (AOSP image)
+
+Settings crashed; `adb logcat -b crash -d` names the cause.
+
+- A SIM's details: fixed in images built since 2026-12-25 (K49). Older image: rebuild and reflash.
+- Developer options on a lab image: fixed by K51 (two policy rules); needs a rebuild and a reflash.
+- Accessibility, Text-to-speech output: the image has no speech engine and the screen crashes. Not fixed.

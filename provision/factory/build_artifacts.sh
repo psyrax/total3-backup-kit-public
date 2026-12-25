@@ -24,6 +24,11 @@
 #                  signed with the same key share one) in plat_mac_permissions.xml and a plat_seapp_contexts
 #                  line into pos_client_app.
 #                  Omitted: the image is the same as before this option existed.
+#   --corner-padding DP  keep status-bar content clear of the panel's rounded corners: a static resource
+#                  overlay, /system/product/overlay/ClipCorners/ClipCorners.apk, sets the framework's
+#                  rounded_corner_content_padding to DP dp (1..96; 27 was chosen by eye on a unit at density 238).
+#                  Built here with aapt2 against the GSI's own framework-res.apk and signed with the app key.
+#                  Omitted: no overlay, the padding stays 0.
 #   --carrier FILE REQUIRED. The unit's carrier.json ('./kit carrier', format clip-carrier/1, status decided):
 #                  its APN entry, the stock entries it replaces and its data-roaming default go into the image
 #                  (docs/CARRIER.md section 5). There is no default carrier (K37): without it the build stops.
@@ -66,7 +71,7 @@ CACHE=${TOTAL3_CACHE:-$HOME/.cache/total3}            # downloads and built tool
 PY="python3 -I $HERE/lib/factory.py"
 BK=""; PROFILE=""; OUT=""; SLOT=auto; GSI_IMG=""; GSI_ZIP=""; KEEP=0
 POSRELAY=${TOTAL3_POSRELAY:-$REPO/sources/posrelay}; APP=${TOTAL3_APP:-$REPO/sources/app/out/app.apk}; IB_ARGS=(); ADBKEYS=(); UIWA=0; UNIT_DIR=""; MICROG=0
-LOGO=""; LOGO_BG=auto; CARRIER=""; POS_APPS=()
+LOGO=""; LOGO_BG=auto; CARRIER=""; POS_APPS=(); CORNER_PAD=""
 DEFAULT_GSI=${TOTAL3_GSI_IMG:-$CACHE/gsi/system.img}   # the official AOSP 15 GSI, fetched by setup
 KNOWN_GSI_SHA=27321f9655530f014c884a690f49a53e6f3beeda71f4f27cbc141b17a8e86954
 SEPOL=$REPO/sources/sepol
@@ -86,6 +91,7 @@ while [ $# -gt 0 ]; do case "$1" in
   --microg) MICROG=1; shift;;
   --carrier) CARRIER=${2:?}; shift 2;;
   --pos-app) POS_APPS+=("${2:?}"); shift 2;;
+  --corner-padding) CORNER_PAD=${2:?}; shift 2;;
   --logo) LOGO=${2:?}; shift 2;; --logo-bg) LOGO_BG=${2:?}; shift 2;;
   --keep-work) KEEP=1; shift;; -h|--help) usage 0;; *) echo "unknown argument: $1" >&2; usage 2;; esac; done
 [ -n "$BK" ] && [ -n "$PROFILE" ] && [ -n "$OUT" ] || usage 2
@@ -339,6 +345,38 @@ PY
   done <"$S/pos_apps.tsv"
   xmllint --noout "$S/plat_mac_permissions.xml" || die "plat_mac_permissions.xml is not well-formed after --pos-app"
 fi
+# The IMS telephony feature (K49): always installed. The GSI must not have the file already.
+cp "$HERE/config/android.hardware.telephony.ims.xml" "$S/android.hardware.telephony.ims.xml"; xmllint --noout "$S/android.hardware.telephony.ims.xml"
+debugfs -R 'stat /system/etc/permissions/android.hardware.telephony.ims.xml' "$GSI" 2>&1 | grep -q 'File not found' \
+  || die "the GSI already has /system/etc/permissions/android.hardware.telephony.ims.xml"
+FIX_ARGS=(--extra-file "$S/android.hardware.telephony.ims.xml:/system/etc/permissions/android.hardware.telephony.ims.xml:0644:0:0:u:object_r:system_file:s0")
+# --corner-padding DP (K50): a static overlay on 'android', built against the GSI's framework-res.apk.
+if [ -n "$CORNER_PAD" ]; then
+  [[ "$CORNER_PAD" =~ ^[0-9]+$ ]] && [ "$CORNER_PAD" -ge 1 ] && [ "$CORNER_PAD" -le 96 ] || die "--corner-padding: want a whole number of dp, 1..96 (got '$CORNER_PAD')"
+  for t in aapt2 zipalign apksigner; do command -v $t >/dev/null || die "--corner-padding: missing tool: $t"; done
+  CK=${TOTAL3_APP_KEYSTORE:-${XDG_CONFIG_HOME:-$HOME/.config}/total3/app-signing.keystore}
+  [ -f "$CK" ] || die "--corner-padding: no app key at $CK (./kit setup builds the app and creates it)"
+  [ -s "$WORK/framework-res.apk" ] || debugfs -R "dump /system/framework/framework-res.apk $WORK/framework-res.apk" "$GSI" >/dev/null 2>&1
+  [ -s "$WORK/framework-res.apk" ] || die "--corner-padding: cannot read /system/framework/framework-res.apk from the GSI"
+  aapt2 dump resources "$WORK/framework-res.apk" >"$WORK/framework-res.txt" 2>/dev/null || die "--corner-padding: aapt2 cannot read the GSI's framework-res.apk"
+  grep -q 'dimen/rounded_corner_content_padding' "$WORK/framework-res.txt" \
+    || die "--corner-padding: the GSI's framework has no dimen/rounded_corner_content_padding"
+  debugfs -R 'stat /system/product/overlay/ClipCorners' "$GSI" 2>&1 | grep -q 'File not found' || die "the GSI already has /system/product/overlay/ClipCorners"
+  CO=$WORK/corner_overlay; rm -rf "$CO"; mkdir -p "$CO/res/values"
+  printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <dimen name="rounded_corner_content_padding">%sdp</dimen>\n</resources>\n' "$CORNER_PAD" >"$CO/res/values/dimens.xml"
+  aapt2 compile --dir "$CO/res" -o "$CO/res.zip" && aapt2 link -o "$CO/unsigned.apk" -I "$WORK/framework-res.apk" \
+      --manifest "$HERE/config/corner_overlay/AndroidManifest.xml" "$CO/res.zip" \
+    && zipalign -f 4 "$CO/unsigned.apk" "$CO/aligned.apk" \
+    && apksigner sign --ks "$CK" --ks-pass pass:android --ks-key-alias debug --out "$S/ClipCorners.apk" "$CO/aligned.apk" \
+    || die "--corner-padding: building the overlay failed"
+  aapt2 dump resources "$S/ClipCorners.apk" >"$CO/dump.txt" || die "--corner-padding: aapt2 cannot read the overlay it built"
+  grep -A1 'dimen/rounded_corner_content_padding' "$CO/dump.txt" | grep -q " ${CORNER_PAD}\.0*dp" \
+    || die "--corner-padding: the overlay does not carry ${CORNER_PAD}dp"
+  log "NOTE: corner padding ${CORNER_PAD} dp (static overlay ClipCorners on the framework)"
+  printf 'corner_padding_dp\t%s\t-\n' "$CORNER_PAD" >>"$INPUTS"
+  FIX_ARGS+=(--mkdir "/system/product/overlay/ClipCorners:0755:0:0:u:object_r:system_file:s0"
+    --extra-file "$S/ClipCorners.apk:/system/product/overlay/ClipCorners/ClipCorners.apk:0644:0:0:u:object_r:system_file:s0")
+fi
 xmllint --noout "$S/default-permissions-com.clip.postest.xml"
 cp "$HERE/config/clip_renderengine.rc" "$S/clip_renderengine.rc"
 cp "$HERE/config/clip_frontdisplay.rc" "$S/clip_frontdisplay.rc"
@@ -377,6 +415,7 @@ BUILD_ARGS=(--src "$GSI" --out "$OUT/system" --name system --no-default
   --set-prop "/system/product/etc/build.prop:debug.renderengine.backend=skiaglthreaded"
   --extra-file "$S/clip_renderengine.rc:/system/etc/init/clip_renderengine.rc:0644:0:0:u:object_r:system_file:s0"
   --extra-file "$S/clip_frontdisplay.rc:/system/etc/init/clip_frontdisplay.rc:0644:0:0:u:object_r:system_file:s0")
+BUILD_ARGS+=("${FIX_ARGS[@]}")   # IMS feature (K49), --corner-padding (K50)
 if [ "$UIWA" = 1 ]; then   # ---- UI WORKAROUNDS (superseded stopgaps; only with --ui-workarounds)
   BUILD_ARGS+=(
     --mkdir "/system/product/overlay/config:0755:0:0:u:object_r:system_file:s0"
@@ -458,6 +497,15 @@ chk_file() {  # path mode uid gid label
       [ "$(grep -o "<seinfo value=\"$pa_seinfo\" />" "$WORK/img_mac" | wc -l)" = 1 ] || die "seinfo $pa_seinfo is not defined exactly once in the image"
       echo "  ok extra POS app $pa_pkg: posrelay.allow, seapp ($pa_seinfo -> pos_client_app), signer $(echo "$pa_sha" | cut -c1-16)"
     done <"$S/pos_apps.tsv"
+  fi
+  chk_file /system/etc/permissions/android.hardware.telephony.ims.xml 0644 0 0 u:object_r:system_file:s0
+  debugfs -R 'cat /system/etc/permissions/android.hardware.telephony.ims.xml' "$SYSIMG" 2>/dev/null | cmp -s - "$S/android.hardware.telephony.ims.xml" \
+    || die "android.hardware.telephony.ims.xml in the image differs from the staged one"
+  if [ -n "$CORNER_PAD" ]; then
+    chk_file /system/product/overlay/ClipCorners/ClipCorners.apk 0644 0 0 u:object_r:system_file:s0
+    debugfs -R 'cat /system/product/overlay/ClipCorners/ClipCorners.apk' "$SYSIMG" 2>/dev/null | cmp -s - "$S/ClipCorners.apk" \
+      || die "ClipCorners.apk in the image differs from the staged one"
+    echo "  ok corner padding ${CORNER_PAD} dp: /system/product/overlay/ClipCorners/ClipCorners.apk"
   fi
   chk_file /system/app/PosTest/PosTest.apk 0644 0 0 u:object_r:system_file:s0
   chk_file /system/etc/default-permissions/default-permissions-com.clip.postest.xml 0644 0 0 u:object_r:system_file:s0

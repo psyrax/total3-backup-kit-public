@@ -107,6 +107,10 @@ build **without** `--logo` has no logo artifacts and the flash leaves the logo p
 images keep the OEM signature blocks, which no longer match: LK skips the check only while seccfg is
 unlocked, so `restore` puts the stock logos back before it relocks.
 
+**Rounded corners.** The panel's corners are rounded and the GSI assumes square ones, so the clock and the status
+icons are cut. `--factory-arg=--corner-padding --factory-arg=27` adds a static overlay that sets the framework's
+`rounded_corner_content_padding` (dp, 1..96; 27 suits a unit at density 238). Off by default (K50).
+
 **Only the logo, without an image build** (stage `logo`):
 ```sh
 ./provision.sh logo --unit <id> --logo ~/my_logo.png --logo-bg '#102030' --dry-run   # makes the preview, writes nothing

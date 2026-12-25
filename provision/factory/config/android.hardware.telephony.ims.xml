@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Declares the IMS telephony feature. Without it Android 15 answers every IMS query with
+     UnsupportedOperationException and Settings crashes on a SIM's details screen (docs/DECISIONS.md K49). -->
+<permissions>
+    <feature name="android.hardware.telephony.ims" />
+</permissions>

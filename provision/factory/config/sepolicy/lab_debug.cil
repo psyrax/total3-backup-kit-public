@@ -90,3 +90,10 @@
 (allow untrusted_app_all posrelay (unix_stream_socket (connectto)))
 (allow untrusted_app_all sublcm_device (chr_file (open read write getattr)))
 (allow untrusted_app_all sysfs_sublcm_ctl (file (open read write getattr)))
+
+;; Developer options (K51). The lab profile sets ro.debuggable=1 on a user-build GSI, so Settings shows the
+;; "Logger buffer / store logger data" rows and, on resume, reads logd.logpersistd and sets it to "clear".
+;; The user-build policy refuses both and Settings crashes ("failed to set system property"). These are
+;; the two rules a userdebug policy gives system_app. The logpersist service itself is not in the image.
+(allow system_app logpersistd_logging_prop (file (read open getattr map)))
+(allow system_app logpersistd_logging_prop (property_service (set)))
