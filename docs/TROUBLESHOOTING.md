@@ -148,4 +148,6 @@ Settings crashed; `adb logcat -b crash -d` names the cause.
 
 - A SIM's details: fixed in images built since 2026-12-25 (K49). Older image: rebuild and reflash.
 - Developer options on a lab image: fixed by K51 (two policy rules); needs a rebuild and a reflash.
+- Settings uses ~40 % of a core after Developer options was opened (lab image with K51 but not K52): stop it with
+  `adb shell am force-stop com.android.settings`; fixed by K52 (`lab_adb.rc`), needs a rebuild and a reflash.
 - Accessibility, Text-to-speech output: the image has no speech engine and the screen crashes. Not fixed.

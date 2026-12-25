@@ -6,6 +6,10 @@
 #    boot. Keys a user accepts through the on-screen dialog are therefore replaced at the next boot.
 # 2. Enables adb over USB: persist.sys.usb.config=adb (AdbService turns that into ADB_ENABLED=1).
 #    ro.adb.secure stays 1, so adb still requires one of the pre-authorised keys.
+# 3. Sets logd.logpersistd.enable=true, as logcatd.rc does on a userdebug build (K52). ro.debuggable=1 makes
+#    Settings show the "store logger data" row; without this value every refresh of Developer options turns
+#    the option off and pokes all services, which refreshes the screen again: an endless loop, ~40 % of a
+#    core until Settings is stopped. logcatd itself is not in the image, so the row does nothing.
 # Replaces the Magisk overlay rc used during bring-up (adbboot/init.claude_debug.rc).
 # SECURITY: lab images grant root to anyone with adb access (see lab_debug.cil). Never ship them.
 
@@ -20,6 +24,7 @@ on post-fs-data
 # value is set after /data/property is loaded and is persisted.
 on load_persist_props_action
     setprop persist.sys.usb.config adb
+    setprop logd.logpersistd.enable true
 
 on boot
     setprop sys.usb.config adb

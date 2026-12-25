@@ -540,6 +540,9 @@ chk_file() {  # path mode uid gid label
     chk_file /system/xbin/su 4750 0 2000 u:object_r:su_exec:s0
     chk_file /system/etc/init/lab_adb.rc 0644 0 0 u:object_r:system_file:s0
     chk_file /system/etc/lab/adb_keys 0644 0 0 u:object_r:system_file:s0
+    debugfs -R 'cat /system/etc/init/lab_adb.rc' "$SYSIMG" 2>/dev/null >"$WORK/lab_adb.chk"
+    grep -qx '    setprop logd.logpersistd.enable true' "$WORK/lab_adb.chk" || die "lab: logd.logpersistd.enable is not set (Settings would loop, K52)"
+    echo "  ok lab: logd.logpersistd.enable=true"
     debugfs -R 'cat /system/build.prop' "$SYSIMG" 2>/dev/null | grep -qx 'ro.debuggable=1' || die "lab: ro.debuggable is not 1"
     echo "  ok /system/build.prop ro.debuggable=1 (ro.secure/ro.adb.secure/ro.build.type unchanged)"
     debugfs -R 'cat /system/etc/posrelay.allow' "$SYSIMG" 2>/dev/null | grep -qxF '*' || die "lab: posrelay.allow does not admit every app"
